@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kettenlinie – interaktiver Vergleich</title>
+<style>
+  :root { color-scheme: light; --ink:#172033; --muted:#5b6475; --line:#d8deea; --blue:#1769aa; --red:#d34b42; --green:#16845b; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:22px; background:#f4f6fa; color:var(--ink); font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; }
+  .wrap { max-width:1100px; margin:auto; }
+  h1 { font-size:clamp(23px,3vw,32px); margin:0 0 5px; }
+  .sub { color:var(--muted); margin:0 0 18px; }
+  .layout { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(270px,1fr); gap:18px; align-items:start; }
+  .panel { background:white; border:1px solid var(--line); border-radius:15px; padding:16px; box-shadow:0 3px 14px #1c2a4410; }
+  canvas { width:100%; height:auto; display:block; background:#fff; border-radius:9px; }
+  .controls { display:grid; gap:17px; }
+  .control label { display:flex; justify-content:space-between; gap:12px; font-weight:650; }
+  output { font-variant-numeric:tabular-nums; color:var(--blue); }
+  input[type=range] { width:100%; accent-color:var(--blue); margin:10px 0 2px; }
+  .hint { color:var(--muted); font-size:13px; margin:3px 0 0; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px 18px; margin-top:12px; font-size:14px; }
+  .key { display:inline-flex; align-items:center; gap:7px; }
+  .swatch { width:22px; height:4px; border-radius:3px; display:inline-block; }
+  .formula { background:#f7f9fc; border-radius:10px; padding:11px 12px; margin-top:14px; font-family:Georgia,serif; font-size:16px; }
+  .formula div + div { margin-top:7px; }
+  .note { color:var(--muted); font-size:13px; margin:12px 0 0; }
+  button { border:1px solid var(--line); background:white; border-radius:9px; padding:8px 12px; cursor:pointer; font:inherit; }
+  button:hover { background:#f4f7fb; }
+  @media(max-width:760px) { body{padding:12px} .layout{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Die Kettenlinie im Vergleich</h1>
+  <p class="sub">Verändere die Aufhängepunkte und passe Parabel sowie Exponentialdarstellung an.</p>
+  <div class="layout">
+    <section class="panel">
+      <canvas id="plot" width="900" height="570" aria-label="Koordinatensystem mit Kettenlinie, Parabel und Exponentialdarstellung"></canvas>
+      <div class="legend">
+        <span class="key"><i class="swatch" style="background:#1769aa"></i>Kettenlinie: cosh(x)</span>
+        <span class="key"><i class="swatch" style="background:#d34b42"></i>Näherungsparabel</span>
+        <span class="key"><i class="swatch" style="background:#16845b"></i>Exponentialform</span>
+        <span class="key">○ Aufhängepunkte</span>
+      </div>
+      <p class="note">Die Kettenlinie bleibt hier fest. Der Regler b verschiebt die Aufhängepunkte entlang derselben Kurve – dadurch ändert sich nur der betrachtete Abschnitt, nicht die Kurvenform.</p>
+    </section>
+    <aside class="panel controls">
+      <div class="control">
+        <label for="b">1. Aufhängepunkte: ±b <output id="bVal">2,50</output></label>
+        <input id="b" type="range" min="0.5" max="2.9" step="0.05" value="2.5">
+        <p class="hint">Bewegt die beiden Aufhängepunkte symmetrisch entlang der Kettenlinie.</p>
+      </div>
+      <div class="control">
+        <label for="p">2. Parabel: y = p·x² + 1 <output id="pVal">0,80</output></label>
+        <input id="p" type="range" min="0.1" max="1.8" step="0.01" value="0.8">
+        <p class="hint">Passe p an, um die Parabel möglichst gut an die Kettenlinie anzunähern.</p>
+      </div>
+      <div class="control">
+        <label for="k">3. Exponentialform: k <output id="kVal">1,00</output></label>
+        <input id="k" type="range" min="0.4" max="1.8" step="0.01" value="1">
+        <p class="hint">Die grüne Kurve ist ½(e<sup>kx</sup> + e<sup>−kx</sup>). Bei k = 1 stimmt sie exakt mit cosh(x) überein.</p>
+      </div>
+      <div class="formula">
+        <div><b>Kettenlinie:</b> y = cosh(x) = ½(e<sup>x</sup> + e<sup>−x</sup>)</div>
+        <div><b>Parabel:</b> y = p·x² + 1</div>
+        <div><b>Verstellte Exponentialform:</b> y = ½(e<sup>kx</sup> + e<sup>−kx</sup>)</div>
+      </div>
+      <button id="reset" type="button">Werte zurücksetzen</button>
+    </aside>
+  </div>
+</div>
+<script>
+(() => {
+  const canvas = document.getElementById('plot');
+  const ctx = canvas.getContext('2d');
+  const b = document.getElementById('b'), p = document.getElementById('p'), k = document.getElementById('k');
+  const fmt = n => Number(n).toFixed(2).replace('.', ',');
+  const XMIN=-3.2, XMAX=3.2, YMIN=0, YMAX=11;
+  function f(x){ return Math.cosh(x); }
+  function draw(){
+    const B=+b.value, P=+p.value, K=+k.value;
+    document.getElementById('bVal').textContent=fmt(B);
+    document.getElementById('pVal').textContent=fmt(P);
+    document.getElementById('kVal').textContent=fmt(K);
+    const W=canvas.width,H=canvas.height, L=65,R=25,T=25,BOT=55;
+    const sx=x=>L+(x-XMIN)/(XMAX-XMIN)*(W-L-R);
+    const sy=y=>H-BOT-(y-YMIN)/(YMAX-YMIN)*(H-T-BOT);
+    ctx.clearRect(0,0,W,H); ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H);
+    ctx.font='16px system-ui'; ctx.lineWidth=1;
+    // grid
+    for(let x=-3;x<=3;x++){
+      ctx.strokeStyle=x===0?'#687386':'#e7ebf2'; ctx.lineWidth=x===0?2:1;
+      ctx.beginPath();ctx.moveTo(sx(x),T);ctx.lineTo(sx(x),H-BOT);ctx.stroke();
+      ctx.fillStyle='#586174';ctx.textAlign='center';ctx.fillText(x,sx(x),H-BOT+24);
+    }
+    for(let y=0;y<=10;y++){
+      ctx.strokeStyle=y===0?'#687386':'#e7ebf2';ctx.lineWidth=y===0?2:1;
+      ctx.beginPath();ctx.moveTo(L,sy(y));ctx.lineTo(W-R,sy(y));ctx.stroke();
+      ctx.fillStyle='#586174';ctx.textAlign='right';ctx.fillText(y,L-12,sy(y)+5);
+    }
+    ctx.fillStyle='#172033';ctx.textAlign='left';ctx.fillText('y',L-30,T+8);ctx.fillText('x',W-R+5,H-BOT+5);
+    function curve(fn,color,width=4){
+      ctx.beginPath();let started=false;
+      for(let i=0;i<=700;i++){
+        const x=XMIN+(XMAX-XMIN)*i/700, y=fn(x);
+        if(!Number.isFinite(y)||y<YMIN||y>YMAX) {started=false;continue;}
+        if(!started){ctx.moveTo(sx(x),sy(y));started=true;} else ctx.lineTo(sx(x),sy(y));
+      }
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin='round';ctx.stroke();
+    }
+    curve(x=>f(x),'#1769aa',4);
+    curve(x=>P*x*x+1,'#d34b42',3.5);
+    curve(x=>0.5*(Math.exp(K*x)+Math.exp(-K*x)),'#16845b',3.5);
+    // support points on the catenary and dashed guides
+    for(const x of [-B,B]){
+      const y=f(x);
+      ctx.setLineDash([6,6]);ctx.strokeStyle='#7d8798';ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(sx(x),sy(0));ctx.lineTo(sx(x),sy(y));ctx.stroke();ctx.setLineDash([]);
+      ctx.beginPath();ctx.arc(sx(x),sy(y),8,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#1769aa';ctx.lineWidth=3;ctx.stroke();
+    }
+    // lowest point
+    ctx.beginPath();ctx.arc(sx(0),sy(1),5,0,Math.PI*2);ctx.fillStyle='#1769aa';ctx.fill();
+    ctx.fillStyle='#1769aa';ctx.textAlign='left';ctx.fillText('Tiefpunkt (0|1)',sx(0)+12,sy(1)-12);
+  }
+  [b,p,k].forEach(el=>el.addEventListener('input',draw));
+  document.getElementById('reset').addEventListener('click',()=>{b.value=2.5;p.value=0.8;k.value=1;draw();});
+  draw();
+})();
+</script>
+</body>
+</html>
